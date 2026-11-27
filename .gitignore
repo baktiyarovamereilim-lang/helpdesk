@@ -1,6 +1,8 @@
 # Environment variables
 .env
 .env*.local
+backend/.env
+frontend/.env
 .env.production
 .env.staging
 

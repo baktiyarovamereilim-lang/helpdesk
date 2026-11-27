@@ -6,6 +6,7 @@ export interface User {
   fullName: string;
   phone?: string | null;
   role: Role;
+  isActive?: boolean;
   companyId?: string | null;
   company?: {
     id: string;

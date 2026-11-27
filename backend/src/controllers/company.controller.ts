@@ -66,3 +66,43 @@ export async function createCompany(req: Request, res: Response): Promise<void> 
     res.status(500).json({ success: false, message: 'Ошибка регистрации компании' });
   }
 }
+
+export async function updateCompany(req: Request, res: Response): Promise<void> {
+  try {
+    const id = String(req.params.id);
+    const { name, bin, contractNumber, phone, email, notes, status } = req.body;
+
+    const existing = await prisma.company.findUnique({ where: { id } });
+    if (!existing) {
+      res.status(404).json({ success: false, message: 'Компания не найдена' });
+      return;
+    }
+
+    const dataToUpdate: any = {};
+    if (name !== undefined) dataToUpdate.name = String(name).trim();
+    if (bin !== undefined) dataToUpdate.bin = bin ? String(bin).trim() : null;
+    if (contractNumber !== undefined) dataToUpdate.contractNumber = contractNumber ? String(contractNumber).trim() : null;
+    if (phone !== undefined) dataToUpdate.phone = phone ? String(phone).trim() : null;
+    if (email !== undefined) dataToUpdate.email = email ? String(email).trim().toLowerCase() : null;
+    if (notes !== undefined) dataToUpdate.notes = notes;
+    if (status !== undefined) dataToUpdate.status = status;
+
+    const updated = await prisma.company.update({
+      where: { id },
+      data: dataToUpdate,
+    });
+
+    res.json({
+      success: true,
+      message: 'Данные компании обновлены',
+      data: updated,
+    });
+  } catch (error: any) {
+    if (error.code === 'P2002') {
+      res.status(409).json({ success: false, message: 'Компания с таким названием или БИН уже существует' });
+      return;
+    }
+    res.status(500).json({ success: false, message: 'Ошибка обновления компании' });
+  }
+}
+

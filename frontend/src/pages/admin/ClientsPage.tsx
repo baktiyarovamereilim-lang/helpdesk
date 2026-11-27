@@ -1,34 +1,64 @@
 import React, { useState, useEffect } from 'react';
 import {
   Users, Key, Plus, RefreshCw, XCircle, CheckCircle2,
-  Copy, Check, Building2, Phone, Mail, Clock, Shield
+  Copy, Check, Building2, Phone, Mail, Shield, AlertCircle, Edit, Power, X
 } from 'lucide-react';
 import { useI18n } from '../../i18n/index.js';
-import { api, INITIAL_DEMO_USERS, INITIAL_DEMO_COMPANIES } from '../../services/api.js';
+import { api } from '../../services/api.js';
 import { User } from '../../types/auth.types.js';
+import { CompanyItem } from '../../types/company.types.js';
 
 export const ClientsPage: React.FC = () => {
   const { t } = useI18n();
 
-  const [users, setUsers] = useState<User[]>(INITIAL_DEMO_USERS);
+  const [users, setUsers] = useState<User[]>([]);
+  const [companies, setCompanies] = useState<CompanyItem[]>([]);
+  const [loading, setLoading] = useState(true);
+  const [error, setError] = useState('');
+
+  // Modals
   const [showCreateModal, setShowCreateModal] = useState(false);
+  const [editingClient, setEditingClient] = useState<User | null>(null);
   const [activeOtpModal, setActiveOtpModal] = useState<{ clientName: string; code: string; expiresAt: string } | null>(null);
   const [copied, setCopied] = useState(false);
 
-  // New Client Form State
+  // New Client Form
   const [newFullName, setNewFullName] = useState('');
   const [newEmail, setNewEmail] = useState('');
-  const [newCompanyId, setNewCompanyId] = useState(INITIAL_DEMO_COMPANIES[1].id);
+  const [newCompanyId, setNewCompanyId] = useState('');
   const [newPhone, setNewPhone] = useState('');
   const [isSubmitting, setIsSubmitting] = useState(false);
 
+  // Edit Client Form
+  const [editFullName, setEditFullName] = useState('');
+  const [editEmail, setEditEmail] = useState('');
+  const [editCompanyId, setEditCompanyId] = useState('');
+  const [editPhone, setEditPhone] = useState('');
+
   useEffect(() => {
-    api.getUsers().then(res => {
-      if (res && res.length > 0) setUsers(res);
-    });
+    loadData();
   }, []);
 
-  // Filter only clients
+  const loadData = async () => {
+    setLoading(true);
+    setError('');
+    try {
+      const [usersData, companiesData] = await Promise.all([
+        api.getUsers({ role: 'CLIENT' }),
+        api.getCompanies(),
+      ]);
+      setUsers(usersData);
+      setCompanies(companiesData);
+      if (companiesData.length > 0 && !newCompanyId) {
+        setNewCompanyId(companiesData[0].id);
+      }
+    } catch (err: any) {
+      setError(err.message || 'Ошибка загрузки данных');
+    } finally {
+      setLoading(false);
+    }
+  };
+
   const clientUsers = users.filter(u => u.role === 'CLIENT');
 
   // Generate OTP
@@ -37,34 +67,26 @@ export const ClientsPage: React.FC = () => {
       const res = await api.generateAccessCode(clientId);
       setActiveOtpModal({
         clientName,
-        code: res.plainCode || `ALS-${Math.floor(100000 + Math.random() * 900000)}`,
+        code: res.plainCode,
         expiresAt: '24 часа',
       });
-      // Refresh list
-      api.getUsers().then(setUsers);
+      loadData();
     } catch (err: any) {
-      // Local fallback for demo
-      const randomCode = `ALS-${Math.floor(100000 + Math.random() * 900000)}`;
-      setActiveOtpModal({
-        clientName,
-        code: randomCode,
-        expiresAt: '24 часа',
-      });
+      alert(err.message || 'Ошибка генерации разового кода');
     }
   };
 
   // Revoke OTP
-  const handleRevokeCode = async (userId: string) => {
-    if (!confirm('Вы уверены, что хотите отозвать разовый код доступа? Клиент не сможет выполнить вход по нему.')) return;
+  const handleRevokeCode = async (invitationId: string) => {
+    if (!confirm('Вы уверены, что хотите отозвать разовый код? Клиент не сможет выполнить вход по нему.')) return;
     try {
-      await api.revokeAccessCode(userId);
-      api.getUsers().then(setUsers);
-    } catch {
-      alert('Код доступа отозван в демо-режиме');
+      await api.revokeAccessCode(invitationId);
+      loadData();
+    } catch (err: any) {
+      alert(err.message || 'Ошибка отзыва кода');
     }
   };
 
-  // Copy code to clipboard
   const handleCopyCode = () => {
     if (activeOtpModal?.code) {
       navigator.clipboard.writeText(activeOtpModal.code);
@@ -73,10 +95,12 @@ export const ClientsPage: React.FC = () => {
     }
   };
 
-  // Create Client Submit
   const handleCreateClient = async (e: React.FormEvent) => {
     e.preventDefault();
-    if (!newFullName.trim() || !newEmail.trim()) return;
+    if (!newFullName.trim() || !newEmail.trim() || !newCompanyId) {
+      alert('Пожалуйста, выберите компанию и укажите ФИО и Email');
+      return;
+    }
 
     setIsSubmitting(true);
     try {
@@ -84,7 +108,7 @@ export const ClientsPage: React.FC = () => {
         fullName: newFullName.trim(),
         email: newEmail.trim(),
         companyId: newCompanyId,
-        phone: newPhone.trim(),
+        phone: newPhone.trim() || undefined,
         generateOtpImmediately: true,
       });
 
@@ -101,241 +125,273 @@ export const ClientsPage: React.FC = () => {
         });
       }
 
-      api.getUsers().then(setUsers);
+      loadData();
     } catch (err: any) {
-      // Fallback
-      const newMockClient: User = {
-        id: `c-usr-${Date.now()}`,
-        fullName: newFullName.trim(),
-        email: newEmail.trim(),
-        phone: newPhone.trim(),
-        role: 'CLIENT',
-        company: INITIAL_DEMO_COMPANIES.find(c => c.id === newCompanyId),
-        invitation: {
-          codeMask: 'ALS-****42',
-          expiresAt: new Date(Date.now() + 86400000).toISOString(),
-          isRevoked: false,
-        },
-      };
-      setUsers(prev => [newMockClient, ...prev]);
-      setShowCreateModal(false);
-      setActiveOtpModal({
-        clientName: newMockClient.fullName,
-        code: `ALS-${Math.floor(100000 + Math.random() * 900000)}`,
-        expiresAt: '24 часа',
-      });
+      alert(err.message || 'Ошибка создания клиента');
     } finally {
       setIsSubmitting(false);
     }
   };
 
+  const handleOpenEdit = (user: User) => {
+    setEditingClient(user);
+    setEditFullName(user.fullName);
+    setEditEmail(user.email);
+    setEditCompanyId(user.company?.id || (companies[0]?.id ?? ''));
+    setEditPhone(user.phone || '');
+  };
+
+  const handleUpdateClient = async (e: React.FormEvent) => {
+    e.preventDefault();
+    if (!editingClient || !editFullName.trim() || !editEmail.trim()) return;
+
+    try {
+      await api.updateUser(editingClient.id, {
+        fullName: editFullName.trim(),
+        email: editEmail.trim(),
+        companyId: editCompanyId || null,
+        phone: editPhone.trim() || null,
+      });
+
+      setEditingClient(null);
+      loadData();
+    } catch (err: any) {
+      alert(err.message || 'Ошибка обновления клиента');
+    }
+  };
+
+  const handleToggleActive = async (client: User) => {
+    const nextStatus = !client.isActive;
+    const action = nextStatus ? 'активировать' : 'деактивировать';
+    if (!confirm(`Вы действительно хотите ${action} пользователя «${client.fullName}»?`)) return;
+
+    try {
+      await api.updateUser(client.id, { isActive: nextStatus });
+      loadData();
+    } catch (err: any) {
+      alert(err.message || 'Ошибка изменения статуса');
+    }
+  };
+
   return (
     <div className="space-y-6 pb-20 lg:pb-10">
-      {/* Top Header */}
+      {/* Header */}
       <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-4">
         <div>
           <h2 className="text-xl lg:text-2xl font-extrabold text-slate-900 tracking-tight">
             Клиенты и разовые коды (OTP)
           </h2>
           <p className="text-xs text-slate-400 mt-0.5">
-            Управление учётными записями представителей обслуживаемых компаний и генерация безопасных кодов доступа
+            Управление представителями организаций и безопасная авторизация без паролей
           </p>
         </div>
 
         <button
           onClick={() => setShowCreateModal(true)}
-          className="bg-indigo-600 hover:bg-indigo-700 text-white font-bold px-4 py-2.5 rounded-xl text-xs flex items-center justify-center gap-2 shadow-sm transition active:scale-95"
+          className="bg-indigo-600 hover:bg-indigo-700 text-white font-bold px-4 py-2.5 rounded-xl text-xs flex items-center justify-center gap-2 shadow-sm transition active:scale-95 cursor-pointer"
         >
           <Plus size={16} />
-          <span>Зарегистрировать клиента</span>
+          <span>Добавить клиента</span>
         </button>
       </div>
 
-      {/* Info Alert Box */}
-      <div className="p-4 bg-indigo-50/70 border border-indigo-100 rounded-2xl flex items-start gap-3 text-xs text-indigo-900">
-        <Shield size={18} className="text-indigo-600 shrink-0 mt-0.5" />
-        <div>
-          <p className="font-bold">Безопасная система разовых кодов доступа (OTP):</p>
-          <p className="text-indigo-700/90 mt-0.5">
-            Каждый сгенерированный код действует 24 часа, шифруется в базе данных и автоматически аннулируется после первого успешного входа клиента. Клиенты изолированы и видят только обращения своей организации.
-          </p>
+      {error && (
+        <div className="p-4 bg-rose-50 border border-rose-100 rounded-2xl flex items-center gap-3 text-xs text-rose-700">
+          <AlertCircle size={18} className="shrink-0 text-rose-500" />
+          <span>{error}</span>
         </div>
-      </div>
+      )}
 
-      {/* Clients Cards on Mobile & Table on Desktop */}
-      <div className="bg-white rounded-3xl border border-slate-100 shadow-2xs overflow-hidden">
-        {/* Desktop View */}
-        <div className="hidden lg:block overflow-x-auto">
-          <table className="w-full text-left text-sm">
-            <thead className="bg-slate-50 text-slate-500 text-xs font-semibold uppercase tracking-wider border-b border-slate-100">
-              <tr>
-                <th className="px-6 py-4">Клиент</th>
-                <th className="px-6 py-4">Компания</th>
-                <th className="px-6 py-4">Контакты</th>
-                <th className="px-6 py-4">Статус разового кода (OTP)</th>
-                <th className="px-6 py-4 text-right">Управление кодом</th>
-              </tr>
-            </thead>
-            <tbody className="divide-y divide-slate-100">
-              {clientUsers.map(client => (
-                <tr key={client.id} className="hover:bg-slate-50/50 transition">
-                  <td className="px-6 py-4">
-                    <div className="flex items-center gap-3">
-                      <div className="w-9 h-9 rounded-full bg-indigo-100 text-indigo-700 flex items-center justify-center font-bold text-xs">
-                        {client.fullName[0]}
-                      </div>
-                      <div>
-                        <p className="font-semibold text-slate-900">{client.fullName}</p>
-                        <p className="text-xs text-slate-400">{client.email}</p>
-                      </div>
+      {loading ? (
+        <div className="py-20 text-center space-y-3">
+          <div className="w-10 h-10 border-3 border-indigo-600 border-t-transparent rounded-full animate-spin mx-auto"></div>
+          <p className="text-xs font-semibold text-slate-400">Загрузка клиентов из базы данных...</p>
+        </div>
+      ) : clientUsers.length === 0 ? (
+        <div className="bg-white rounded-3xl p-12 border border-slate-100 text-center max-w-xl mx-auto shadow-2xs space-y-4">
+          <div className="w-16 h-16 rounded-2xl bg-indigo-50 text-indigo-600 flex items-center justify-center mx-auto shadow-xs">
+            <Users size={32} />
+          </div>
+          <div className="space-y-1">
+            <h3 className="font-extrabold text-lg text-slate-900">
+              Нет зарегистрированных клиентов
+            </h3>
+            <p className="text-xs text-slate-500 leading-relaxed">
+              {companies.length === 0
+                ? 'Сначала зарегистрируйте хотя бы одну организацию в разделе «Компании», затем добавьте клиента.'
+                : 'В базе данных пока нет клиентов. Добавьте первого клиента и сформируйте разовый код доступа для входа.'}
+            </p>
+          </div>
+          <button
+            onClick={() => setShowCreateModal(true)}
+            className="inline-flex items-center gap-2 bg-indigo-600 hover:bg-indigo-700 text-white font-bold text-xs px-5 py-3 rounded-2xl shadow-md shadow-indigo-100 transition active:scale-95 cursor-pointer"
+          >
+            <Plus size={16} />
+            <span>Добавить первого клиента</span>
+          </button>
+        </div>
+      ) : (
+        <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-5">
+          {clientUsers.map((client) => {
+            const inv = client.invitation;
+            const hasValidCode = inv && !inv.isRevoked && !inv.usedAt;
+            const isActive = client.isActive !== false;
+
+            return (
+              <div
+                key={client.id}
+                className={`bg-white rounded-3xl p-6 border transition flex flex-col justify-between shadow-2xs hover:shadow-md ${
+                  isActive ? 'border-slate-100' : 'border-amber-200 bg-amber-50/20'
+                }`}
+              >
+                <div>
+                  <div className="flex items-center justify-between mb-4">
+                    <div className="w-12 h-12 rounded-2xl bg-indigo-50 text-indigo-600 flex items-center justify-center font-black text-base shadow-2xs">
+                      {client.fullName[0]}
                     </div>
-                  </td>
+                    <span
+                      className={`text-[11px] font-bold px-2.5 py-1 rounded-full border ${
+                        isActive
+                          ? 'text-emerald-700 bg-emerald-50 border-emerald-100'
+                          : 'text-rose-700 bg-rose-50 border-rose-200'
+                      }`}
+                    >
+                      {isActive ? 'Активен' : 'Отключен'}
+                    </span>
+                  </div>
 
-                  <td className="px-6 py-4 font-medium text-slate-700">
-                    {client.company?.name || '—'}
-                  </td>
+                  <h3 className="font-extrabold text-lg text-slate-900 line-clamp-1">
+                    {client.fullName}
+                  </h3>
+                  <p className="text-xs font-semibold text-slate-500 mt-0.5 flex items-center gap-1.5">
+                    <Building2 size={13} className="text-indigo-600 shrink-0" />
+                    <span>{client.company?.name || 'Без компании'}</span>
+                  </p>
 
-                  <td className="px-6 py-4 text-xs text-slate-500">
-                    {client.phone || 'Телефон не указан'}
-                  </td>
+                  <div className="mt-4 pt-4 border-t border-slate-50 space-y-2 text-xs text-slate-600">
+                    <div className="flex items-center gap-2">
+                      <Mail size={14} className="text-slate-400 shrink-0" />
+                      <span className="truncate">{client.email}</span>
+                    </div>
+                    {client.phone && (
+                      <div className="flex items-center gap-2">
+                        <Phone size={14} className="text-slate-400 shrink-0" />
+                        <span>{client.phone}</span>
+                      </div>
+                    )}
+                  </div>
 
-                  <td className="px-6 py-4">
-                    {client.invitation ? (
-                      client.invitation.isRevoked ? (
-                        <span className="inline-flex items-center gap-1 px-2.5 py-1 rounded-md text-xs font-semibold bg-rose-50 text-rose-700 border border-rose-100">
-                          <XCircle size={12} /> Отозван
-                        </span>
-                      ) : client.invitation.usedAt ? (
-                        <span className="inline-flex items-center gap-1 px-2.5 py-1 rounded-md text-xs font-semibold bg-emerald-50 text-emerald-700 border border-emerald-100">
-                          <CheckCircle2 size={12} /> Активирован
+                  {/* OTP Badge Block */}
+                  <div className="mt-4 p-3 bg-slate-50 rounded-2xl border border-slate-100 space-y-1.5">
+                    <div className="flex items-center justify-between text-[11px]">
+                      <span className="font-bold text-slate-500">Разовый код доступа:</span>
+                      {hasValidCode ? (
+                        <span className="text-emerald-600 font-bold flex items-center gap-1">
+                          <CheckCircle2 size={12} /> Активен
                         </span>
                       ) : (
-                        <span className="inline-flex items-center gap-1 px-2.5 py-1 rounded-md text-xs font-semibold bg-blue-50 text-blue-700 border border-blue-100">
-                          <Clock size={12} /> {client.invitation.codeMask} (Ожидает)
-                        </span>
-                      )
-                    ) : (
-                      <span className="text-xs text-slate-400 italic">Код не сформирован</span>
-                    )}
-                  </td>
-
-                  <td className="px-6 py-4 text-right">
-                    <div className="flex items-center justify-end gap-2">
-                      <button
-                        onClick={() => handleGenerateCode(client.id, client.fullName)}
-                        className="bg-indigo-50 hover:bg-indigo-100 text-indigo-700 font-semibold px-3 py-1.5 rounded-lg text-xs flex items-center gap-1 transition"
-                      >
-                        <Key size={13} />
-                        <span>Сгенерировать код</span>
-                      </button>
-
-                      {client.invitation && !client.invitation.isRevoked && !client.invitation.usedAt && (
-                        <button
-                          onClick={() => handleRevokeCode(client.id)}
-                          title="Отозвать код"
-                          className="p-1.5 text-slate-400 hover:text-rose-600 hover:bg-rose-50 rounded-lg transition"
-                        >
-                          <XCircle size={16} />
-                        </button>
+                        <span className="text-slate-400 font-medium">Нет активного кода</span>
                       )}
                     </div>
-                  </td>
-                </tr>
-              ))}
-            </tbody>
-          </table>
-        </div>
-
-        {/* Mobile View */}
-        <div className="lg:hidden divide-y divide-slate-100">
-          {clientUsers.map(client => (
-            <div key={client.id} className="p-4 space-y-3">
-              <div className="flex items-center justify-between">
-                <div className="flex items-center gap-2.5">
-                  <div className="w-8 h-8 rounded-full bg-indigo-100 text-indigo-700 flex items-center justify-center font-bold text-xs">
-                    {client.fullName[0]}
-                  </div>
-                  <div>
-                    <p className="font-bold text-sm text-slate-900">{client.fullName}</p>
-                    <p className="text-xs text-slate-400">{client.email}</p>
+                    <div className="flex items-center justify-between">
+                      <span className="font-mono font-bold text-slate-800 text-sm">
+                        {inv?.codeMask || '••••••••'}
+                      </span>
+                      <button
+                        onClick={() => handleGenerateCode(client.id, client.fullName)}
+                        className="text-[11px] font-bold text-indigo-600 hover:text-indigo-800 flex items-center gap-1 cursor-pointer"
+                      >
+                        <RefreshCw size={11} />
+                        <span>{inv ? 'Обновить код' : 'Создать код'}</span>
+                      </button>
+                    </div>
                   </div>
                 </div>
-                <span className="text-xs font-semibold text-slate-600 bg-slate-100 px-2.5 py-1 rounded-lg">
-                  {client.company?.name}
-                </span>
-              </div>
 
-              <div className="flex items-center justify-between pt-1">
-                <span className="text-xs text-slate-500 font-medium">
-                  {client.invitation?.codeMask ? `Код: ${client.invitation.codeMask}` : 'Код не выдан'}
-                </span>
-
-                <button
-                  onClick={() => handleGenerateCode(client.id, client.fullName)}
-                  className="bg-indigo-600 text-white font-bold px-3 py-1.5 rounded-xl text-xs flex items-center gap-1.5 shadow-2xs"
-                >
-                  <Key size={13} />
-                  <span>Выдать код</span>
-                </button>
+                <div className="mt-5 pt-4 border-t border-slate-50 flex items-center gap-2">
+                  <button
+                    onClick={() => handleOpenEdit(client)}
+                    className="flex-1 py-1.5 px-3 bg-slate-50 hover:bg-slate-100 text-slate-700 rounded-xl text-xs font-bold flex items-center justify-center gap-1.5 transition cursor-pointer"
+                  >
+                    <Edit size={13} className="text-slate-500" />
+                    <span>Изменить</span>
+                  </button>
+                  <button
+                    onClick={() => handleToggleActive(client)}
+                    title={isActive ? 'Деактивировать' : 'Включить'}
+                    className={`p-1.5 px-3 rounded-xl text-xs font-bold flex items-center justify-center gap-1 transition cursor-pointer ${
+                      isActive
+                        ? 'bg-rose-50 hover:bg-rose-100 text-rose-700'
+                        : 'bg-emerald-50 hover:bg-emerald-100 text-emerald-700'
+                    }`}
+                  >
+                    <Power size={13} />
+                    <span>{isActive ? 'Отключить' : 'Включить'}</span>
+                  </button>
+                </div>
               </div>
-            </div>
-          ))}
+            );
+          })}
         </div>
-      </div>
+      )}
 
-      {/* Modal: New Client Account */}
+      {/* Modal: Create Client */}
       {showCreateModal && (
         <div className="fixed inset-0 z-50 bg-slate-900/60 backdrop-blur-xs flex items-center justify-center p-4">
           <div className="bg-white rounded-3xl w-full max-w-md p-6 shadow-2xl animate-in fade-in zoom-in-95 duration-150">
             <div className="flex items-center justify-between pb-4 border-b border-slate-100">
-              <h3 className="font-extrabold text-base text-slate-900">Регистрация клиента</h3>
-              <button onClick={() => setShowCreateModal(false)} className="text-slate-400 hover:text-slate-600">
-                <XCircle size={20} />
+              <h3 className="font-extrabold text-base text-slate-900">Добавление клиента</h3>
+              <button onClick={() => setShowCreateModal(false)} className="text-slate-400 hover:text-slate-600 cursor-pointer">
+                <X size={20} />
               </button>
             </div>
 
             <form onSubmit={handleCreateClient} className="mt-4 space-y-3.5">
               <div>
-                <label className="block text-xs font-bold text-slate-700 mb-1">ФИО представителя *</label>
+                <label className="block text-xs font-bold text-slate-700 mb-1">Компания *</label>
+                {companies.length > 0 ? (
+                  <select
+                    value={newCompanyId}
+                    onChange={e => setNewCompanyId(e.target.value)}
+                    className="w-full text-sm border border-slate-200 rounded-xl px-3 py-2.5 outline-none bg-white focus:border-indigo-500 font-semibold"
+                  >
+                    {companies.map(c => (
+                      <option key={c.id} value={c.id}>{c.name}</option>
+                    ))}
+                  </select>
+                ) : (
+                  <p className="text-xs text-rose-600">Сначала зарегистрируйте компанию в разделе «Компании».</p>
+                )}
+              </div>
+
+              <div>
+                <label className="block text-xs font-bold text-slate-700 mb-1">ФИО клиента *</label>
                 <input
                   type="text"
                   required
                   value={newFullName}
                   onChange={e => setNewFullName(e.target.value)}
-                  placeholder="Например: Марат Омаров"
+                  placeholder="Алиев Ержан Бауржанович"
                   className="w-full text-sm border border-slate-200 rounded-xl px-3.5 py-2.5 outline-none focus:border-indigo-500"
                 />
               </div>
 
               <div>
-                <label className="block text-xs font-bold text-slate-700 mb-1">Корпоративный Email *</label>
+                <label className="block text-xs font-bold text-slate-700 mb-1">Email для входа *</label>
                 <input
                   type="email"
                   required
                   value={newEmail}
                   onChange={e => setNewEmail(e.target.value)}
-                  placeholder="omarov@company.kz"
+                  placeholder="client@company.kz"
                   className="w-full text-sm border border-slate-200 rounded-xl px-3.5 py-2.5 outline-none focus:border-indigo-500"
                 />
               </div>
 
               <div>
-                <label className="block text-xs font-bold text-slate-700 mb-1">Организация *</label>
-                <select
-                  value={newCompanyId}
-                  onChange={e => setNewCompanyId(e.target.value)}
-                  className="w-full text-sm border border-slate-200 rounded-xl px-3.5 py-2.5 bg-white outline-none focus:border-indigo-500 cursor-pointer"
-                >
-                  {INITIAL_DEMO_COMPANIES.map(c => (
-                    <option key={c.id} value={c.id}>{c.name}</option>
-                  ))}
-                </select>
-              </div>
-
-              <div>
-                <label className="block text-xs font-bold text-slate-700 mb-1">Телефон (опционально)</label>
+                <label className="block text-xs font-bold text-slate-700 mb-1">Телефон</label>
                 <input
-                  type="text"
+                  type="tel"
                   value={newPhone}
                   onChange={e => setNewPhone(e.target.value)}
                   placeholder="+7 (701) 000-00-00"
@@ -343,21 +399,21 @@ export const ClientsPage: React.FC = () => {
                 />
               </div>
 
-              <div className="pt-2 flex items-center justify-end gap-2">
+              <div className="pt-3 flex items-center justify-end gap-2 border-t border-slate-100">
                 <button
                   type="button"
                   onClick={() => setShowCreateModal(false)}
-                  className="px-4 py-2 text-xs font-bold text-slate-500"
+                  className="px-4 py-2 text-xs font-bold text-slate-500 hover:text-slate-700 cursor-pointer"
                 >
                   Отмена
                 </button>
                 <button
                   type="submit"
-                  disabled={isSubmitting || !newFullName || !newEmail}
-                  className="bg-indigo-600 hover:bg-indigo-700 text-white font-bold px-5 py-2 rounded-xl text-xs flex items-center gap-1.5 shadow-sm transition disabled:opacity-50"
+                  disabled={isSubmitting || companies.length === 0}
+                  className="bg-indigo-600 hover:bg-indigo-700 text-white font-bold px-5 py-2 rounded-xl text-xs flex items-center gap-1.5 shadow-sm transition disabled:opacity-50 cursor-pointer"
                 >
                   <Plus size={15} />
-                  <span>Создать и выдать код</span>
+                  <span>Создать и сгенерировать код</span>
                 </button>
               </div>
             </form>
@@ -365,46 +421,120 @@ export const ClientsPage: React.FC = () => {
         </div>
       )}
 
-      {/* Modal: Active OTP Code Generated Display */}
-      {activeOtpModal && (
+      {/* Modal: Edit Client */}
+      {editingClient && (
         <div className="fixed inset-0 z-50 bg-slate-900/60 backdrop-blur-xs flex items-center justify-center p-4">
-          <div className="bg-white rounded-3xl w-full max-w-md p-6 shadow-2xl text-center space-y-4 animate-in fade-in zoom-in-95 duration-150">
-            <div className="w-14 h-14 bg-indigo-50 text-indigo-600 rounded-full flex items-center justify-center mx-auto shadow-inner">
-              <Key size={26} />
+          <div className="bg-white rounded-3xl w-full max-w-md p-6 shadow-2xl animate-in fade-in zoom-in-95 duration-150">
+            <div className="flex items-center justify-between pb-4 border-b border-slate-100">
+              <h3 className="font-extrabold text-base text-slate-900">Редактирование клиента</h3>
+              <button onClick={() => setEditingClient(null)} className="text-slate-400 hover:text-slate-600 cursor-pointer">
+                <X size={20} />
+              </button>
             </div>
 
-            <div>
-              <h3 className="font-extrabold text-lg text-slate-900">
-                Разовый код доступа сформирован!
-              </h3>
-              <p className="text-xs text-slate-400 mt-1">
+            <form onSubmit={handleUpdateClient} className="mt-4 space-y-3.5">
+              <div>
+                <label className="block text-xs font-bold text-slate-700 mb-1">Компания</label>
+                <select
+                  value={editCompanyId}
+                  onChange={e => setEditCompanyId(e.target.value)}
+                  className="w-full text-sm border border-slate-200 rounded-xl px-3 py-2.5 outline-none bg-white focus:border-indigo-500 font-semibold"
+                >
+                  {companies.map(c => (
+                    <option key={c.id} value={c.id}>{c.name}</option>
+                  ))}
+                </select>
+              </div>
+
+              <div>
+                <label className="block text-xs font-bold text-slate-700 mb-1">ФИО клиента *</label>
+                <input
+                  type="text"
+                  required
+                  value={editFullName}
+                  onChange={e => setEditFullName(e.target.value)}
+                  className="w-full text-sm border border-slate-200 rounded-xl px-3.5 py-2.5 outline-none focus:border-indigo-500"
+                />
+              </div>
+
+              <div>
+                <label className="block text-xs font-bold text-slate-700 mb-1">Email *</label>
+                <input
+                  type="email"
+                  required
+                  value={editEmail}
+                  onChange={e => setEditEmail(e.target.value)}
+                  className="w-full text-sm border border-slate-200 rounded-xl px-3.5 py-2.5 outline-none focus:border-indigo-500"
+                />
+              </div>
+
+              <div>
+                <label className="block text-xs font-bold text-slate-700 mb-1">Телефон</label>
+                <input
+                  type="tel"
+                  value={editPhone}
+                  onChange={e => setEditPhone(e.target.value)}
+                  className="w-full text-sm border border-slate-200 rounded-xl px-3.5 py-2.5 outline-none focus:border-indigo-500"
+                />
+              </div>
+
+              <div className="pt-3 flex items-center justify-end gap-2 border-t border-slate-100">
+                <button
+                  type="button"
+                  onClick={() => setEditingClient(null)}
+                  className="px-4 py-2 text-xs font-bold text-slate-500 hover:text-slate-700 cursor-pointer"
+                >
+                  Отмена
+                </button>
+                <button
+                  type="submit"
+                  className="bg-indigo-600 hover:bg-indigo-700 text-white font-bold px-5 py-2 rounded-xl text-xs flex items-center gap-1.5 shadow-sm transition cursor-pointer"
+                >
+                  <span>Сохранить</span>
+                </button>
+              </div>
+            </form>
+          </div>
+        </div>
+      )}
+
+      {/* Modal: OTP Code Display */}
+      {activeOtpModal && (
+        <div className="fixed inset-0 z-50 bg-slate-900/60 backdrop-blur-xs flex items-center justify-center p-4">
+          <div className="bg-white rounded-3xl w-full max-w-sm p-6 shadow-2xl text-center space-y-4 animate-in fade-in zoom-in-95 duration-150">
+            <div className="w-14 h-14 rounded-2xl bg-indigo-50 text-indigo-600 flex items-center justify-center mx-auto shadow-xs">
+              <Key size={28} />
+            </div>
+
+            <div className="space-y-1">
+              <h3 className="font-extrabold text-lg text-slate-900">Разовый код доступа</h3>
+              <p className="text-xs text-slate-500">
                 Для клиента: <strong>{activeOtpModal.clientName}</strong>
               </p>
             </div>
 
-            {/* Huge code display box */}
-            <div className="p-4 bg-slate-50 border-2 border-dashed border-indigo-200 rounded-2xl flex items-center justify-between">
-              <span className="font-mono text-2xl font-black text-indigo-700 tracking-wider">
+            <div className="p-4 bg-slate-50 rounded-2xl border border-slate-200 flex items-center justify-center gap-3">
+              <span className="font-mono font-black text-2xl tracking-widest text-indigo-600 select-all">
                 {activeOtpModal.code}
               </span>
               <button
                 onClick={handleCopyCode}
-                className="bg-white hover:bg-indigo-50 text-indigo-600 border border-slate-200 px-3 py-1.5 rounded-xl text-xs font-bold flex items-center gap-1.5 shadow-2xs transition"
+                className="p-2 rounded-xl bg-white border border-slate-200 hover:border-indigo-400 text-slate-700 transition cursor-pointer"
+                title="Копировать код"
               >
-                {copied ? <Check size={14} className="text-emerald-600" /> : <Copy size={14} />}
-                <span>{copied ? 'Скопировано!' : 'Копировать'}</span>
+                {copied ? <Check size={16} className="text-emerald-600" /> : <Copy size={16} />}
               </button>
             </div>
 
-            <p className="text-xs text-slate-500 leading-relaxed text-left bg-slate-50 p-3 rounded-xl">
-              ⚠️ <strong>Инструкция для администратора:</strong> Передайте данный код клиенту. Код действителен <strong>24 часа</strong>, срабатывает ровно 1 раз и в открытом виде больше нигде не отображается.
+            <p className="text-[11px] text-slate-400 leading-relaxed">
+              Код действует 24 часа для одного входа. Передайте его клиенту по безопасному каналу связи (email / мессенджер).
             </p>
 
             <button
               onClick={() => setActiveOtpModal(null)}
-              className="w-full bg-indigo-600 hover:bg-indigo-700 text-white font-bold py-3 rounded-xl text-xs transition"
+              className="w-full bg-slate-900 hover:bg-slate-800 text-white font-bold py-2.5 rounded-xl text-xs transition cursor-pointer"
             >
-              Закрыть окно
+              Закрыть
             </button>
           </div>
         </div>

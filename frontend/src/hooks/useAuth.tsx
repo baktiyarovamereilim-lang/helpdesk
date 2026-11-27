@@ -1,6 +1,6 @@
 import React, { createContext, useContext, useState, useEffect } from 'react';
 import { User, Role } from '../types/auth.types.js';
-import { api, INITIAL_DEMO_USERS } from '../services/api.js';
+import { api } from '../services/api.js';
 
 interface AuthContextType {
   user: User | null;
@@ -16,7 +16,7 @@ interface AuthContextType {
 
 const AuthContext = createContext<AuthContextType>({
   user: null,
-  role: 'OWNER',
+  role: 'CLIENT',
   token: null,
   isAuthenticated: false,
   isLoading: true,
@@ -27,20 +27,37 @@ const AuthContext = createContext<AuthContextType>({
 });
 
 export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children }) => {
-  const [user, setUser] = useState<User | null>(INITIAL_DEMO_USERS[0]);
-  const [token, setToken] = useState<string | null>('demo_owner_token');
-  const [isLoading, setIsLoading] = useState(false);
+  const [user, setUser] = useState<User | null>(null);
+  const [token, setToken] = useState<string | null>(localStorage.getItem('alias_desk_token'));
+  const [isLoading, setIsLoading] = useState<boolean>(true);
 
   useEffect(() => {
-    const savedToken = localStorage.getItem('alias_desk_token');
-    if (savedToken) {
-      setToken(savedToken);
-      api.getMe().then(remoteUser => {
-        if (remoteUser) {
-          setUser(remoteUser);
+    const initAuth = async () => {
+      const savedToken = localStorage.getItem('alias_desk_token');
+      if (savedToken) {
+        setToken(savedToken);
+        try {
+          const remoteUser = await api.getMe();
+          if (remoteUser) {
+            setUser(remoteUser);
+          } else {
+            localStorage.removeItem('alias_desk_token');
+            setToken(null);
+            setUser(null);
+          }
+        } catch {
+          localStorage.removeItem('alias_desk_token');
+          setToken(null);
+          setUser(null);
         }
-      });
-    }
+      } else {
+        setUser(null);
+        setToken(null);
+      }
+      setIsLoading(false);
+    };
+
+    initAuth();
   }, []);
 
   const loginWithCode = async (email: string, code: string) => {

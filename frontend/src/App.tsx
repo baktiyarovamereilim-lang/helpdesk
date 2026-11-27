@@ -18,7 +18,7 @@ import { TicketDetailModal } from './components/tickets/TicketDetailModal.js';
 import { NewTicketModal } from './components/tickets/NewTicketModal.js';
 import { AliasAIChat } from './components/ai/AliasAIChat.js';
 import { LoginPage } from './pages/auth/LoginPage.js';
-import { api, INITIAL_DEMO_TICKETS } from './services/api.js';
+import { api } from './services/api.js';
 import { TicketItem } from './types/ticket.types.js';
 
 function MainApp() {
@@ -27,7 +27,7 @@ function MainApp() {
 
   // Navigation page state
   const [page, setPage] = useState<string>(role === 'CLIENT' ? 'client_tickets' : 'overview');
-  const [tickets, setTickets] = useState<TicketItem[]>(INITIAL_DEMO_TICKETS);
+  const [tickets, setTickets] = useState<TicketItem[]>([]);
   const [selectedTicket, setSelectedTicket] = useState<TicketItem | null>(null);
   const [showNewTicketModal, setShowNewTicketModal] = useState(false);
   const [ticketDraft, setTicketDraft] = useState<any>(null);
@@ -51,10 +51,12 @@ function MainApp() {
 
   // Fetch tickets from API
   useEffect(() => {
-    api.getTickets().then(res => {
-      if (res && res.length > 0) setTickets(res);
-    });
-  }, [role]);
+    if (isAuthenticated) {
+      api.getTickets().then(res => {
+        setTickets(Array.isArray(res) ? res : []);
+      });
+    }
+  }, [role, isAuthenticated]);
 
   if (isLoading) {
     return (

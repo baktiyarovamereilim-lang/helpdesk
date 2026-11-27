@@ -2,7 +2,7 @@ import { Request, Response } from 'express';
 import { prisma } from '../config/db.js';
 import { generateToken } from '../utils/token.js';
 import { verifyAccessCode } from '../utils/otp.js';
-import { comparePassword } from '../utils/password.js';
+import { comparePassword, hashPassword } from '../utils/password.js';
 
 /**
  * Client authentication via One-Time Access Code (OTP)
@@ -319,3 +319,117 @@ export async function demoSwitchRole(req: Request, res: Response): Promise<void>
     res.status(500).json({ success: false, message: 'Ошибка переключения роли' });
   }
 }
+
+/**
+ * Check whether the system has an initial OWNER configured.
+ * Used by frontend to determine whether to show the First-Run Setup Wizard.
+ */
+export async function getSetupStatus(req: Request, res: Response): Promise<void> {
+  try {
+    const ownerCount = await prisma.user.count({
+      where: { role: 'OWNER' },
+    });
+
+    res.json({
+      success: true,
+      hasOwner: ownerCount > 0,
+      ownerCount,
+    });
+  } catch (error) {
+    console.error('getSetupStatus error:', error);
+    res.status(500).json({ success: false, message: 'Ошибка проверки статуса настройки' });
+  }
+}
+
+/**
+ * First-Run Setup Wizard: Create initial OWNER account.
+ * Strictly blocked if ANY owner already exists in PostgreSQL.
+ */
+export async function setupInitialOwner(req: Request, res: Response): Promise<void> {
+  try {
+    const existingOwner = await prisma.user.findFirst({
+      where: { role: 'OWNER' },
+    });
+
+    if (existingOwner) {
+      res.status(403).json({
+        success: false,
+        message: 'Владелец системы уже настроен. Создание дополнительных владельцев через мастер первичной настройки заблокировано.',
+      });
+      return;
+    }
+
+    const { email, password, fullName, phone } = req.body;
+
+    if (!email || !password || !fullName) {
+      res.status(400).json({
+        success: false,
+        message: 'Пожалуйста, заполните все обязательные поля (ФИО, Email, пароль)',
+      });
+      return;
+    }
+
+    const cleanEmail = String(email).trim().toLowerCase();
+    const cleanPassword = String(password).trim();
+    const cleanName = String(fullName).trim();
+
+    if (cleanPassword.length < 8) {
+      res.status(400).json({
+        success: false,
+        message: 'Пароль должен содержать минимум 8 символов',
+      });
+      return;
+    }
+
+    const passwordHash = await hashPassword(cleanPassword);
+
+    const owner = await prisma.user.create({
+      data: {
+        email: cleanEmail,
+        fullName: cleanName,
+        phone: phone ? String(phone).trim() : null,
+        role: 'OWNER',
+        passwordHash,
+        isActive: true,
+      },
+    });
+
+    await prisma.activityLog.create({
+      data: {
+        userId: owner.id,
+        action: 'INITIAL_OWNER_SETUP',
+        entityType: 'USER',
+        entityId: owner.id,
+        details: { email: cleanEmail, fullName: cleanName, role: 'OWNER' },
+        ipAddress: req.ip,
+      },
+    });
+
+    const token = generateToken({
+      userId: owner.id,
+      email: owner.email,
+      role: owner.role,
+      fullName: owner.fullName,
+    });
+
+    res.status(201).json({
+      success: true,
+      message: 'Учетная запись Владельца успешно создана!',
+      token,
+      user: {
+        id: owner.id,
+        email: owner.email,
+        fullName: owner.fullName,
+        role: owner.role,
+        company: null,
+      },
+    });
+  } catch (error: any) {
+    console.error('setupInitialOwner error:', error);
+    res.status(500).json({
+      success: false,
+      message: error?.message || 'Ошибка при создании владельца системы',
+    });
+  }
+}
+
