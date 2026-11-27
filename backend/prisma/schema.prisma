@@ -1,0 +1,322 @@
+// ==============================================================================
+// ALIAS DESK — Prisma Database Schema
+// Company: Alias-Soft
+// PostgreSQL Production Schema
+// ==============================================================================
+
+generator client {
+  provider = "prisma-client-js"
+}
+
+datasource db {
+  provider = "postgresql"
+  url      = env("DATABASE_URL")
+}
+
+enum Role {
+  OWNER
+  ADMIN
+  DEVELOPER
+  CLIENT
+}
+
+enum CompanyStatus {
+  ACTIVE
+  SUSPENDED
+  TRIAL
+}
+
+enum TicketCategory {
+  ONEC_ERROR        // Ошибки 1С
+  DATABASE_ISSUE    // Проблемы с базой данных
+  INSTALLATION      // Установка
+  CONFIGURATION     // Настройка
+  UPDATES           // Обновления
+  TECH_SUPPORT      // Техническая поддержка
+  OTHER             // Прочее
+}
+
+enum TicketPriority {
+  LOW          // Низкий
+  MEDIUM       // Средний
+  HIGH         // Высокий
+  CRITICAL     // Критический
+}
+
+enum TicketStatus {
+  NEW             // Новая
+  ACCEPTED        // Принята
+  IN_PROGRESS     // В работе
+  WAITING_CLIENT  // Ожидает клиента
+  RESOLVED        // Решена
+  CLOSED          // Закрыта
+}
+
+enum NotificationType {
+  NEW_TICKET
+  STATUS_CHANGE
+  NEW_MESSAGE
+  DEV_ASSIGNED
+  INVITATION
+  SYSTEM
+}
+
+enum AIMessageRole {
+  USER
+  ASSISTANT
+  SYSTEM
+}
+
+// ------------------------------------------------------------------------------
+// Multi-Tenant Company
+// ------------------------------------------------------------------------------
+model Company {
+  id             String        @id @default(uuid())
+  name           String        @unique
+  bin            String?       @unique // БИН / ИИН организации в РК
+  contractNumber String?       // Номер договора на обслуживание 1С
+  status         CompanyStatus @default(ACTIVE)
+  phone          String?
+  email          String?
+  address        String?
+  notes          String?
+  createdAt      DateTime      @default(now())
+  updatedAt      DateTime      @updatedAt
+
+  users       User[]
+  tickets     Ticket[]
+  invitations Invitation[]
+
+  @@index([status])
+}
+
+// ------------------------------------------------------------------------------
+// User Accounts (Owner, Admin, Developer, Client)
+// ------------------------------------------------------------------------------
+model User {
+  id           String   @id @default(uuid())
+  email        String   @unique
+  fullName     String
+  phone        String?
+  role         Role     @default(CLIENT)
+  companyId    String?
+  passwordHash String?
+  avatarUrl    String?
+  isActive     Boolean  @default(true)
+  lastLoginAt  DateTime?
+  createdAt    DateTime @default(now())
+  updatedAt    DateTime @updatedAt
+
+  company      Company? @relation(fields: [companyId], references: [id], onDelete: Cascade)
+
+  // Relationships
+  createdTickets     Ticket[]        @relation("TicketClient")
+  assignedTickets    Ticket[]        @relation("TicketDeveloper")
+  ticketMessages     TicketMessage[]
+  attachments        Attachment[]
+  notifications      Notification[]
+  aiConversations    AIConversation[]
+  activityLogs       ActivityLog[]
+  createdInvitations Invitation[]    @relation("CreatedBy")
+  receivedInvitation Invitation?     @relation("UserInvitation")
+
+  @@index([companyId])
+  @@index([role])
+}
+
+// ------------------------------------------------------------------------------
+// One-Time Password / Invitation System
+// ------------------------------------------------------------------------------
+model Invitation {
+  id          String    @id @default(uuid())
+  codeHash    String    // Cryptographic hash of the temporary one-time password
+  codeMask    String    // Obfuscated display mask, e.g. "ALS-****42"
+  userId      String    @unique
+  companyId   String
+  createdById String?
+  expiresAt   DateTime
+  usedAt      DateTime?
+  isRevoked   Boolean   @default(false)
+  attempts    Int       @default(0)
+  createdAt   DateTime  @default(now())
+  updatedAt   DateTime  @updatedAt
+
+  user      User     @relation("UserInvitation", fields: [userId], references: [id], onDelete: Cascade)
+  company   Company  @relation(fields: [companyId], references: [id], onDelete: Cascade)
+  createdBy User?    @relation("CreatedBy", fields: [createdById], references: [id], onDelete: SetNull)
+
+  @@index([expiresAt])
+  @@index([companyId])
+}
+
+// ------------------------------------------------------------------------------
+// Support Tickets (1C & IT Service Management)
+// ------------------------------------------------------------------------------
+model Ticket {
+  id                  String         @id // e.g. "ALS-1042"
+  title               String
+  description         String
+  category            TicketCategory @default(ONEC_ERROR)
+  priority            TicketPriority @default(MEDIUM)
+  status              TicketStatus   @default(NEW)
+  companyId           String
+  clientId            String
+  assignedDeveloperId String?
+  resolutionSummary   String?
+  closedAt            DateTime?
+  createdAt           DateTime       @default(now())
+  updatedAt           DateTime       @updatedAt
+
+  company           Company        @relation(fields: [companyId], references: [id], onDelete: Cascade)
+  client            User           @relation("TicketClient", fields: [clientId], references: [id], onDelete: Cascade)
+  assignedDeveloper User?          @relation("TicketDeveloper", fields: [assignedDeveloperId], references: [id], onDelete: SetNull)
+
+  messages    TicketMessage[]
+  attachments Attachment[]
+
+  @@index([companyId])
+  @@index([status])
+  @@index([priority])
+  @@index([assignedDeveloperId])
+}
+
+// ------------------------------------------------------------------------------
+// Ticket Messaging (Public communication & Internal Developer/Admin Notes)
+// ------------------------------------------------------------------------------
+model TicketMessage {
+  id         String   @id @default(uuid())
+  ticketId   String
+  senderId   String
+  content    String
+  isInternal Boolean  @default(false) // If true, strictly forbidden to CLIENT role!
+  createdAt  DateTime @default(now())
+  updatedAt  DateTime @updatedAt
+
+  ticket Ticket @relation(fields: [ticketId], references: [id], onDelete: Cascade)
+  sender User   @relation(fields: [senderId], references: [id], onDelete: Cascade)
+
+  attachments Attachment[]
+
+  @@index([ticketId])
+  @@index([isInternal])
+}
+
+// ------------------------------------------------------------------------------
+// Attachments (Screenshots, 1C dumps, logs, documents)
+// ------------------------------------------------------------------------------
+model Attachment {
+  id           String   @id @default(uuid())
+  ticketId     String?
+  messageId    String?
+  uploaderId   String
+  filename     String
+  originalName String
+  mimeType     String
+  sizeBytes    Int
+  storageKey   String   // Local path or S3 key
+  url          String?
+  createdAt    DateTime @default(now())
+
+  ticket   Ticket?        @relation(fields: [ticketId], references: [id], onDelete: Cascade)
+  message  TicketMessage? @relation(fields: [messageId], references: [id], onDelete: Cascade)
+  uploader User           @relation(fields: [uploaderId], references: [id], onDelete: Cascade)
+
+  @@index([ticketId])
+  @@index([messageId])
+}
+
+// ------------------------------------------------------------------------------
+// Notifications (In-app + email readiness)
+// ------------------------------------------------------------------------------
+model Notification {
+  id        String           @id @default(uuid())
+  userId    String
+  title     String
+  message   String
+  type      NotificationType @default(SYSTEM)
+  link      String?
+  isRead    Boolean          @default(false)
+  createdAt DateTime         @default(now())
+
+  user User @relation(fields: [userId], references: [id], onDelete: Cascade)
+
+  @@index([userId, isRead])
+}
+
+// ------------------------------------------------------------------------------
+// ALIAS AI Assistant Conversations
+// ------------------------------------------------------------------------------
+model AIConversation {
+  id        String   @id @default(uuid())
+  userId    String
+  title     String   @default("Диалог с ALIAS AI")
+  createdAt DateTime @default(now())
+  updatedAt DateTime @updatedAt
+
+  user     User        @relation(fields: [userId], references: [id], onDelete: Cascade)
+  messages AIMessage[]
+
+  @@index([userId])
+}
+
+model AIMessage {
+  id             String        @id @default(uuid())
+  conversationId String
+  role           AIMessageRole
+  content        String
+  suggestedDraft Json?         // Pre-filled ticket draft extracted by AI
+  createdAt      DateTime      @default(now())
+
+  conversation AIConversation @relation(fields: [conversationId], references: [id], onDelete: Cascade)
+
+  @@index([conversationId])
+}
+
+// ------------------------------------------------------------------------------
+// 1C & Service Knowledge Base for ALIAS AI
+// ------------------------------------------------------------------------------
+model AIKnowledgeBase {
+  id        String         @id @default(uuid())
+  category  TicketCategory @default(ONEC_ERROR)
+  question  String
+  answer    String
+  keywords  String[]       // Search tags
+  sourceDoc String?
+  isActive  Boolean        @default(true)
+  createdAt DateTime       @default(now())
+  updatedAt DateTime       @updatedAt
+
+  @@index([category])
+  @@index([isActive])
+}
+
+// ------------------------------------------------------------------------------
+// Audit Trail & Security Logs
+// ------------------------------------------------------------------------------
+model ActivityLog {
+  id         String   @id @default(uuid())
+  userId     String?
+  action     String   // e.g. "USER_LOGIN", "OTP_GENERATED", "STATUS_CHANGED"
+  entityType String   // e.g. "TICKET", "USER", "INVITATION"
+  entityId   String?
+  details    Json?
+  ipAddress  String?
+  createdAt  DateTime @default(now())
+
+  user User? @relation(fields: [userId], references: [id], onDelete: SetNull)
+
+  @@index([userId])
+  @@index([action])
+  @@index([createdAt])
+}
+
+// ------------------------------------------------------------------------------
+// System & Integration Settings
+// ------------------------------------------------------------------------------
+model SystemSetting {
+  id          String   @id @default(uuid())
+  key         String   @unique
+  value       String
+  description String?
+  updatedAt   DateTime @updatedAt
+}

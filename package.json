@@ -1,0 +1,33 @@
+{
+  "name": "alias-desk-root",
+  "version": "1.0.0",
+  "private": true,
+  "description": "ALIAS DESK — Enterprise HelpDesk & 1C Support Platform by Alias-Soft",
+  "scripts": {
+    "dev": "npm --prefix frontend run dev",
+    "dev:frontend": "npm --prefix frontend run dev",
+    "dev:backend": "npm --prefix backend run dev",
+    "build": "npm --prefix frontend run build && npm --prefix backend run build",
+    "build:frontend": "npm --prefix frontend run build",
+    "build:backend": "npm --prefix backend run build",
+    "db:generate": "npm --prefix backend run db:generate",
+    "db:migrate": "npm --prefix backend run db:migrate",
+    "db:seed": "npm --prefix backend run db:seed",
+    "start:backend": "npm --prefix backend run start"
+  },
+  "keywords": [
+    "helpdesk",
+    "1c",
+    "itsm",
+    "support",
+    "alias-soft",
+    "react",
+    "vite",
+    "typescript",
+    "prisma",
+    "postgresql",
+    "socket.io"
+  ],
+  "author": "Alias-Soft",
+  "license": "Proprietary"
+}

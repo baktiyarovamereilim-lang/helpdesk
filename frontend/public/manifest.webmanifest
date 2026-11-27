@@ -1,0 +1,18 @@
+{
+  "name": "ALIAS DESK — 1C HelpDesk",
+  "short_name": "ALIAS DESK",
+  "description": "Платформа технической поддержки и сервиса 1С компании Alias-Soft",
+  "start_url": "/",
+  "display": "standalone",
+  "background_color": "#ffffff",
+  "theme_color": "#4f46e5",
+  "orientation": "portrait",
+  "icons": [
+    {
+      "src": "/favicon.svg",
+      "sizes": "any",
+      "type": "image/svg+xml",
+      "purpose": "any maskable"
+    }
+  ]
+}
