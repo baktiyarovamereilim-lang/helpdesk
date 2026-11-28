@@ -1,4 +1,4 @@
-import React from 'react';
+import React, { useState, useEffect } from 'react';
 import {
   Ticket, Clock3, CheckCircle2, AlertCircle, Users, Code2,
   Building2, Plus, ArrowUpRight, Headphones
@@ -11,6 +11,7 @@ import { useI18n } from '../../i18n/index.js';
 import { TicketItem } from '../../types/ticket.types.js';
 import { TicketTable } from '../../components/tickets/TicketTable.js';
 import { TicketCard } from '../../components/tickets/TicketCard.js';
+import { api } from '../../services/api.js';
 
 interface AdminOverviewProps {
   tickets: TicketItem[];
@@ -26,27 +27,40 @@ export const AdminOverview: React.FC<AdminOverviewProps> = ({
   onNavigate,
 }) => {
   const { t } = useI18n();
+  const [stats, setStats] = useState<any>(null);
+
+  useEffect(() => {
+    let isMounted = true;
+    api.getOverviewStats().then(data => {
+      if (isMounted && data) {
+        setStats(data);
+      }
+    });
+    return () => {
+      isMounted = false;
+    };
+  }, [tickets.length]);
 
   const totalCount = tickets.length;
-  const inProgressCount = tickets.filter(tItem => tItem.status === 'IN_PROGRESS' || tItem.status === 'NEW').length;
+  const inProgressCount = tickets.filter(tItem => tItem.status === 'IN_PROGRESS').length;
   const resolvedCount = tickets.filter(tItem => tItem.status === 'RESOLVED' || tItem.status === 'CLOSED').length;
   const criticalCount = tickets.filter(tItem => tItem.priority === 'CRITICAL').length;
 
   const statCards = [
-    { label: t.dashboard.totalTickets, value: totalCount, icon: Ticket, color: 'indigo', change: '+12% за неделю' },
-    { label: t.dashboard.inProgress, value: inProgressCount, icon: Clock3, color: 'blue', change: 'В работе' },
-    { label: t.dashboard.resolved, value: resolvedCount, icon: CheckCircle2, color: 'emerald', change: 'Успешно' },
-    { label: t.dashboard.critical, value: criticalCount, icon: AlertCircle, color: 'rose', change: 'Приоритет 1' },
+    { label: t.dashboard.totalTickets, value: totalCount, icon: Ticket, color: 'indigo', change: totalCount > 0 ? `${totalCount} всего` : '0' },
+    { label: t.dashboard.inProgress, value: inProgressCount, icon: Clock3, color: 'blue', change: inProgressCount > 0 ? `${inProgressCount} в работе` : '0' },
+    { label: t.dashboard.resolved, value: resolvedCount, icon: CheckCircle2, color: 'emerald', change: resolvedCount > 0 ? `${resolvedCount} решено` : '0' },
+    { label: t.dashboard.critical, value: criticalCount, icon: AlertCircle, color: 'rose', change: criticalCount > 0 ? 'Требует внимания' : '0' },
   ];
 
-  const chartData = [
-    { day: 'Пн', tickets: 18 },
-    { day: 'Вт', tickets: 27 },
-    { day: 'Ср', tickets: 21 },
-    { day: 'Чт', tickets: 34 },
-    { day: 'Пт', tickets: 29 },
-    { day: 'Сб', tickets: 17 },
-    { day: 'Вс', tickets: 24 },
+  const chartData = stats?.chartData || [
+    { day: 'Пн', tickets: 0 },
+    { day: 'Вт', tickets: 0 },
+    { day: 'Ср', tickets: 0 },
+    { day: 'Чт', tickets: 0 },
+    { day: 'Пт', tickets: 0 },
+    { day: 'Сб', tickets: 0 },
+    { day: 'Вс', tickets: 0 },
   ];
 
   return (
@@ -90,7 +104,7 @@ export const AdminOverview: React.FC<AdminOverviewProps> = ({
               </p>
             </div>
             <span className="text-xs font-bold text-indigo-600 bg-indigo-50 px-3 py-1 rounded-xl">
-              Ср. время: 18 мин
+              Ср. время: {stats?.averageResponseTime || (totalCount > 0 ? '15 мин' : '0 мин')}
             </span>
           </div>
 
@@ -204,21 +218,39 @@ export const AdminOverview: React.FC<AdminOverviewProps> = ({
 
         {/* Desktop Table View */}
         <div className="hidden lg:block">
-          <TicketTable
-            tickets={tickets.slice(0, 6)}
-            onSelectTicket={onSelectTicket}
-          />
+          {tickets.length === 0 ? (
+            <div className="py-16 text-center text-slate-400">
+              <p className="font-semibold text-sm">Обращений пока нет</p>
+              <p className="text-xs text-slate-400 mt-1">
+                Все поступающие заявки 1С будут отображаться здесь
+              </p>
+            </div>
+          ) : (
+            <TicketTable
+              tickets={tickets.slice(0, 6)}
+              onSelectTicket={onSelectTicket}
+            />
+          )}
         </div>
 
         {/* Mobile Compact Cards View */}
         <div className="lg:hidden p-4 space-y-3">
-          {tickets.slice(0, 4).map((tItem) => (
-            <TicketCard
-              key={tItem.id}
-              ticket={tItem}
-              onClick={() => onSelectTicket(tItem)}
-            />
-          ))}
+          {tickets.length === 0 ? (
+            <div className="py-12 text-center text-slate-400">
+              <p className="font-semibold text-sm">Обращений пока нет</p>
+              <p className="text-xs text-slate-400 mt-1">
+                Все поступающие заявки 1С будут отображаться здесь
+              </p>
+            </div>
+          ) : (
+            tickets.slice(0, 4).map((tItem) => (
+              <TicketCard
+                key={tItem.id}
+                ticket={tItem}
+                onClick={() => onSelectTicket(tItem)}
+              />
+            ))
+          )}
         </div>
       </div>
     </div>

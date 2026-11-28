@@ -34,12 +34,86 @@ export async function getOverviewStats(req: Request, res: Response): Promise<voi
       prisma.company.count(),
     ]);
 
-    // 7-day dynamics mock or aggregate from tickets
+    // 7-day dynamics computed directly from PostgreSQL
     const dayNames = ['Пн', 'Вт', 'Ср', 'Чт', 'Пт', 'Сб', 'Вс'];
-    const chartData = dayNames.map((day, idx) => ({
-      day,
-      tickets: 14 + ((idx * 7 + totalTickets) % 19),
+    const now = new Date();
+    const past7Days: { dateStr: string; day: string; count: number }[] = [];
+
+    for (let i = 6; i >= 0; i--) {
+      const d = new Date(now);
+      d.setDate(d.getDate() - i);
+      const dayIndex = (d.getDay() + 6) % 7; // 0 = Mon, 6 = Sun
+      past7Days.push({
+        dateStr: d.toISOString().split('T')[0],
+        day: dayNames[dayIndex],
+        count: 0,
+      });
+    }
+
+    if (totalTickets > 0) {
+      const startOf7Days = new Date(now);
+      startOf7Days.setDate(startOf7Days.getDate() - 6);
+      startOf7Days.setHours(0, 0, 0, 0);
+
+      const recentTickets = await prisma.ticket.findMany({
+        where: {
+          ...whereScope,
+          createdAt: { gte: startOf7Days },
+        },
+        select: { createdAt: true },
+      });
+
+      for (const t of recentTickets) {
+        const ticketDate = t.createdAt.toISOString().split('T')[0];
+        const match = past7Days.find(slot => slot.dateStr === ticketDate);
+        if (match) {
+          match.count++;
+        }
+      }
+    }
+
+    const chartData = past7Days.map(slot => ({
+      day: slot.day,
+      tickets: slot.count,
     }));
+
+    // Calculate real average response time
+    let averageResponseTime = '0 мин';
+    if (totalTickets > 0) {
+      const ticketsWithReplies = await prisma.ticket.findMany({
+        where: {
+          ...whereScope,
+          messages: {
+            some: {
+              sender: { role: { in: ['OWNER', 'ADMIN', 'DEVELOPER'] } },
+            },
+          },
+        },
+        select: {
+          createdAt: true,
+          messages: {
+            where: {
+              sender: { role: { in: ['OWNER', 'ADMIN', 'DEVELOPER'] } },
+            },
+            select: { createdAt: true },
+            orderBy: { createdAt: 'asc' },
+            take: 1,
+          },
+        },
+        take: 50,
+      });
+
+      if (ticketsWithReplies.length > 0) {
+        const diffsInMinutes = ticketsWithReplies.map(t => {
+          const firstReplyTime = t.messages[0]?.createdAt.getTime() || t.createdAt.getTime();
+          const diffMs = firstReplyTime - t.createdAt.getTime();
+          return Math.max(1, Math.round(diffMs / (1000 * 60)));
+        });
+
+        const avg = Math.round(diffsInMinutes.reduce((a, b) => a + b, 0) / diffsInMinutes.length);
+        averageResponseTime = `${avg} мин`;
+      }
+    }
 
     // Tickets by company
     const companies = await prisma.company.findMany({
@@ -67,7 +141,7 @@ export async function getOverviewStats(req: Request, res: Response): Promise<voi
         totalClients,
         activeDevelopers,
         companiesCount,
-        averageResponseTime: '18 мин',
+        averageResponseTime,
         chartData,
         companyStats,
       },

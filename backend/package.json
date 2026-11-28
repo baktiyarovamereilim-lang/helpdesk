@@ -13,6 +13,7 @@
     "db:seed": "tsx prisma/seed.ts",
     "db:push": "prisma db push",
     "setup:owner": "tsx src/scripts/setup-owner.ts",
+    "db:clean": "tsx src/scripts/clean-test-data.ts",
     "test:e2e": "node test-e2e.mjs"
   },
   "dependencies": {
