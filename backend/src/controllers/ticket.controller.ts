@@ -1,7 +1,11 @@
+
 import { Request, Response } from 'express';
 import { prisma } from '../config/db.js';
 import { TicketCategory, TicketPriority, TicketStatus } from '@prisma/client';
 import { notifyTicketUpdate } from '../sockets/chat.handler.js';
+import fs from 'fs';
+import path from 'path';
+import { ENV } from '../config/env.js';
 
 export async function getTickets(req: Request, res: Response): Promise<void> {
   try {
@@ -24,7 +28,6 @@ export async function getTickets(req: Request, res: Response): Promise<void> {
 
     const whereClause: any = {};
 
-    // Multi-tenant boundary: Clients ONLY see their company
     if (user.role === 'CLIENT') {
       whereClause.companyId = user.companyId;
     } else {
@@ -124,13 +127,11 @@ export async function getTicketById(req: Request, res: Response): Promise<void> 
       return;
     }
 
-    // Multi-tenant check
     if (user.role === 'CLIENT' && ticket.companyId !== user.companyId) {
       res.status(403).json({ success: false, message: 'Доступ к заявке другой организации запрещён' });
       return;
     }
 
-    // CRITICAL SECURITY RULE: Strip internal team notes from CLIENT responses
     const filteredMessages = user.role === 'CLIENT'
       ? ticket.messages.filter((m: any) => !m.isInternal)
       : ticket.messages;
@@ -180,7 +181,6 @@ export async function createTicket(req: Request, res: Response): Promise<void> {
       return;
     }
 
-    // Generate unique sequential ticket number: ALS-1045
     const ticketCount = await prisma.ticket.count();
     const ticketId = `ALS-${1000 + ticketCount + 1}`;
 
@@ -201,7 +201,6 @@ export async function createTicket(req: Request, res: Response): Promise<void> {
       },
     });
 
-    // Notify admins / real-time
     notifyTicketUpdate(newTicket.id, 'TICKET_CREATED', newTicket);
 
     res.status(201).json({
@@ -235,7 +234,6 @@ export async function updateTicketStatus(req: Request, res: Response): Promise<v
       return;
     }
 
-    // Client can only mark their own ticket as CLOSED if resolved
     if (user.role === 'CLIENT') {
       if (ticket.companyId !== user.companyId) {
         res.status(403).json({ success: false, message: 'Запрещено' });
@@ -272,6 +270,7 @@ export async function updateTicketStatus(req: Request, res: Response): Promise<v
       data: updated,
     });
   } catch (error) {
+    console.error('Error updating ticket status:', error);
     res.status(500).json({ success: false, message: 'Ошибка обновления статуса' });
   }
 }
@@ -306,6 +305,125 @@ export async function assignDeveloper(req: Request, res: Response): Promise<void
       data: updated,
     });
   } catch (error) {
+    console.error('Error assigning developer:', error);
     res.status(500).json({ success: false, message: 'Ошибка назначения специалиста' });
+  }
+}
+
+// Delete ticket
+export async function deleteTicket(req: Request, res: Response): Promise<void> {
+  try {
+    const user = req.user;
+    const ticketId = String(req.params.ticketId);
+
+    if (!user) {
+      res.status(401).json({
+        success: false,
+        message: 'Необходима авторизация',
+      });
+      return;
+    }
+
+    const ticket = await prisma.ticket.findUnique({
+      where: { id: ticketId },
+      include: {
+        attachments: {
+          select: { storageKey: true },
+        },
+        messages: {
+          select: {
+            attachments: {
+              select: { storageKey: true },
+            },
+          },
+        },
+      },
+    });
+
+    if (!ticket) {
+      res.status(404).json({
+        success: false,
+        message: 'Заявка не найдена',
+      });
+      return;
+    }
+
+    const isOwnerOrAdmin = user.role === 'OWNER' || user.role === 'ADMIN';
+    const isTicketCreator = user.role === 'CLIENT' && ticket.clientId === user.userId;
+
+    if (!isOwnerOrAdmin && !isTicketCreator) {
+      res.status(403).json({
+        success: false,
+        message: 'У вас нет прав на удаление этой заявки',
+      });
+      return;
+    }
+
+    const storageKeys = [
+      ...ticket.attachments.map((attachment) => attachment.storageKey),
+      ...ticket.messages.flatMap((message) =>
+        message.attachments.map((attachment) => attachment.storageKey)
+      ),
+    ];
+
+    // Save audit record and delete the ticket in one transaction.
+    await prisma.$transaction(async (tx) => {
+      await tx.activityLog.create({
+        data: {
+          userId: user.userId,
+          action: 'TICKET_DELETED',
+          entityType: 'TICKET',
+          entityId: ticketId,
+          details: {
+            title: ticket.title,
+            deletedByRole: user.role,
+          },
+        },
+      });
+
+      await tx.ticket.delete({
+        where: { id: ticketId },
+      });
+    });
+
+    // Remove uploaded files only after the database transaction succeeds.
+    const uploadRoot = path.resolve(ENV.LOCAL_UPLOAD_DIR);
+
+    for (const storageKey of storageKeys) {
+      const filePath = path.resolve(storageKey);
+      const relativePath = path.relative(uploadRoot, filePath);
+
+      const isInsideUploadDirectory =
+        relativePath !== '' &&
+        !relativePath.startsWith('..') &&
+        !path.isAbsolute(relativePath);
+
+      if (!isInsideUploadDirectory) {
+        console.warn('Skipped attachment outside upload directory:', storageKey);
+        continue;
+      }
+
+      try {
+        await fs.promises.unlink(filePath);
+      } catch (fileError: any) {
+        if (fileError.code !== 'ENOENT') {
+          console.error('Could not remove attachment file:', fileError);
+        }
+      }
+    }
+
+    notifyTicketUpdate(ticketId, 'TICKET_DELETED', { id: ticketId });
+
+    res.json({
+      success: true,
+      message: 'Заявка успешно удалена',
+      data: { id: ticketId },
+    });
+  } catch (error) {
+    console.error('Error deleting ticket:', error);
+    res.status(500).json({
+      success: false,
+      message: 'Ошибка удаления заявки',
+    });
   }
 }

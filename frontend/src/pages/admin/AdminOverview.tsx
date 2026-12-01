@@ -1,3 +1,4 @@
+
 import React, { useState, useEffect } from 'react';
 import {
   Ticket, Clock3, CheckCircle2, AlertCircle, Users, Code2,
@@ -18,6 +19,7 @@ interface AdminOverviewProps {
   onSelectTicket: (ticket: TicketItem) => void;
   onOpenNewTicket: () => void;
   onNavigate: (page: string) => void;
+  onDeleteTicket: (ticket: TicketItem) => void;
 }
 
 export const AdminOverview: React.FC<AdminOverviewProps> = ({
@@ -25,17 +27,20 @@ export const AdminOverview: React.FC<AdminOverviewProps> = ({
   onSelectTicket,
   onOpenNewTicket,
   onNavigate,
+  onDeleteTicket,
 }) => {
   const { t } = useI18n();
   const [stats, setStats] = useState<any>(null);
 
   useEffect(() => {
     let isMounted = true;
+
     api.getOverviewStats().then(data => {
       if (isMounted && data) {
         setStats(data);
       }
     });
+
     return () => {
       isMounted = false;
     };
@@ -65,7 +70,7 @@ export const AdminOverview: React.FC<AdminOverviewProps> = ({
 
   return (
     <div className="space-y-6 pb-20 lg:pb-10">
-      {/* 4 Primary Metric Cards */}
+      {/* Primary Metric Cards */}
       <div className="grid grid-cols-1 sm:grid-cols-2 xl:grid-cols-4 gap-4 lg:gap-5">
         {statCards.map(({ label, value, icon: Icon, color, change }) => (
           <div
@@ -90,9 +95,8 @@ export const AdminOverview: React.FC<AdminOverviewProps> = ({
         ))}
       </div>
 
-      {/* Chart & Quick Actions Multi-Column Layout */}
+      {/* Chart & Quick Actions */}
       <div className="grid grid-cols-1 xl:grid-cols-3 gap-6">
-        {/* Recharts Dynamics */}
         <div className="xl:col-span-2 bg-white rounded-3xl border border-slate-100 p-5 lg:p-6 shadow-2xs">
           <div className="flex items-center justify-between mb-4">
             <div>
@@ -141,7 +145,7 @@ export const AdminOverview: React.FC<AdminOverviewProps> = ({
           </div>
         </div>
 
-        {/* Quick Actions Panel */}
+        {/* Quick Actions */}
         <div className="bg-white rounded-3xl border border-slate-100 p-5 lg:p-6 shadow-2xs flex flex-col justify-between">
           <div>
             <h3 className="font-extrabold text-base lg:text-lg text-slate-900 tracking-tight mb-1">
@@ -172,7 +176,7 @@ export const AdminOverview: React.FC<AdminOverviewProps> = ({
                 onClick={() => onNavigate('companies')}
                 className="w-full flex items-center gap-3 p-3.5 rounded-2xl bg-slate-50 hover:bg-slate-100 text-slate-700 font-semibold text-xs transition"
               >
-                <Building2 size={18} className="text-indigo-600" />
+                <Building2 size={18} />
                 <span>Организации на обслуживании</span>
               </button>
 
@@ -196,7 +200,7 @@ export const AdminOverview: React.FC<AdminOverviewProps> = ({
         </div>
       </div>
 
-      {/* Recent Tickets Section (Adaptive: Table on Desktop, Cards on Mobile) */}
+      {/* Recent Tickets */}
       <div className="bg-white rounded-3xl border border-slate-100 shadow-2xs overflow-hidden">
         <div className="p-5 lg:p-6 border-b border-slate-100 flex items-center justify-between">
           <div>
@@ -216,7 +220,7 @@ export const AdminOverview: React.FC<AdminOverviewProps> = ({
           </button>
         </div>
 
-        {/* Desktop Table View */}
+        {/* Desktop Table */}
         <div className="hidden lg:block">
           {tickets.length === 0 ? (
             <div className="py-16 text-center text-slate-400">
@@ -229,11 +233,12 @@ export const AdminOverview: React.FC<AdminOverviewProps> = ({
             <TicketTable
               tickets={tickets.slice(0, 6)}
               onSelectTicket={onSelectTicket}
+              onDeleteTicket={onDeleteTicket}
             />
           )}
         </div>
 
-        {/* Mobile Compact Cards View */}
+        {/* Mobile Cards */}
         <div className="lg:hidden p-4 space-y-3">
           {tickets.length === 0 ? (
             <div className="py-12 text-center text-slate-400">

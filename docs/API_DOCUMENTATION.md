@@ -18,7 +18,7 @@ Authorization: Bearer <JWT_TOKEN>
   ```json
   {
     "email": "client@astanatrade.kz",
-    "code": "ALS-784920"
+    "code": "<ONE_TIME_CODE>"
   }
   ```
 - **Успешный ответ (200 OK):**
@@ -42,7 +42,7 @@ Authorization: Bearer <JWT_TOKEN>
   ```json
   {
     "email": "admin@example.com",
-    "password": "Password123!"
+    "password": "<USER_PASSWORD>"
   }
   ```
 

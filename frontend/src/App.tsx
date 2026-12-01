@@ -1,3 +1,4 @@
+
 import React, { useState, useEffect } from 'react';
 import { useAuth, AuthProvider } from './hooks/useAuth.js';
 import { useI18n, I18nProvider } from './i18n/index.js';
@@ -26,7 +27,10 @@ function MainApp() {
   const { t } = useI18n();
 
   // Navigation page state
-  const [page, setPage] = useState<string>(role === 'CLIENT' ? 'client_tickets' : 'overview');
+  const [page, setPage] = useState<string>(
+    role === 'CLIENT' ? 'client_tickets' : 'overview'
+  );
+
   const [tickets, setTickets] = useState<TicketItem[]>([]);
   const [selectedTicket, setSelectedTicket] = useState<TicketItem | null>(null);
   const [showNewTicketModal, setShowNewTicketModal] = useState(false);
@@ -43,7 +47,11 @@ function MainApp() {
     if (role === 'CLIENT') {
       setPage('client_tickets');
     } else {
-      if (page === 'client_tickets' || page === 'client_ai' || page === 'client_profile') {
+      if (
+        page === 'client_tickets' ||
+        page === 'client_ai' ||
+        page === 'client_profile'
+      ) {
         setPage('overview');
       }
     }
@@ -73,7 +81,12 @@ function MainApp() {
   // Filter tickets
   const filteredTickets = tickets.filter(tItem => {
     // Role multi-tenant boundary for CLIENT
-    if (role === 'CLIENT' && user?.companyId && tItem.companyId !== user.companyId && tItem.company?.name !== user.company?.name) {
+    if (
+      role === 'CLIENT' &&
+      user?.companyId &&
+      tItem.companyId !== user.companyId &&
+      tItem.company?.name !== user.company?.name
+    ) {
       return false;
     }
 
@@ -86,6 +99,7 @@ function MainApp() {
       const matchId = tItem.id.toLowerCase().includes(q);
       const matchTitle = tItem.title.toLowerCase().includes(q);
       const matchComp = tItem.company?.name?.toLowerCase().includes(q);
+
       if (!matchId && !matchTitle && !matchComp) return false;
     }
 
@@ -98,8 +112,41 @@ function MainApp() {
   };
 
   const handleTicketUpdated = (updated: TicketItem) => {
-    setTickets(prev => prev.map(tItem => (tItem.id === updated.id ? { ...tItem, ...updated } : tItem)));
+    setTickets(prev =>
+      prev.map(tItem =>
+        tItem.id === updated.id ? { ...tItem, ...updated } : tItem
+      )
+    );
     setSelectedTicket(updated);
+  };
+
+  // Delete ticket
+  const handleTicketDeleted = async (ticket: TicketItem) => {
+    const confirmed = window.confirm(
+      `Вы действительно хотите удалить заявку "${ticket.title}" (${ticket.id})? Это действие нельзя отменить.`
+    );
+
+    if (!confirmed) return;
+
+    try {
+      await api.deleteTicket(ticket.id);
+
+      setTickets(prev =>
+        prev.filter(item => item.id !== ticket.id)
+      );
+
+      setSelectedTicket(prev =>
+        prev?.id === ticket.id ? null : prev
+      );
+
+      window.alert('Заявка успешно удалена.');
+    } catch (error) {
+      window.alert(
+        error instanceof Error
+          ? error.message
+          : 'Не удалось удалить заявку.'
+      );
+    }
   };
 
   const handleAIDraft = (draft: any) => {
@@ -154,6 +201,7 @@ function MainApp() {
 
         {/* Dynamic Page Container */}
         <main className="flex-1 p-4 sm:p-6 lg:p-8 max-w-[1600px] w-full mx-auto">
+
           {/* CLIENT DASHBOARD */}
           {page === 'client_tickets' && (
             <ClientDashboard
@@ -177,6 +225,7 @@ function MainApp() {
                 setShowNewTicketModal(true);
               }}
               onNavigate={setPage}
+              onDeleteTicket={handleTicketDeleted}
             />
           )}
 
@@ -205,6 +254,7 @@ function MainApp() {
                 <TicketTable
                   tickets={filteredTickets}
                   onSelectTicket={setSelectedTicket}
+                  onDeleteTicket={handleTicketDeleted}
                 />
               </div>
 
@@ -245,9 +295,14 @@ function MainApp() {
           {page === 'messages' && (
             <div className="space-y-4">
               <div>
-                <h2 className="text-xl font-extrabold text-slate-900">Центр сообщений и обращений</h2>
-                <p className="text-xs text-slate-400">Выберите заявку для перехода к диалогу с клиентом или специалистом</p>
+                <h2 className="text-xl font-extrabold text-slate-900">
+                  Центр сообщений и обращений
+                </h2>
+                <p className="text-xs text-slate-400">
+                  Выберите заявку для перехода к диалогу с клиентом или специалистом
+                </p>
               </div>
+
               <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-4">
                 {tickets.map(tItem => (
                   <TicketCard
@@ -266,13 +321,19 @@ function MainApp() {
           {/* CLIENT PROFILE */}
           {page === 'client_profile' && (
             <div className="bg-white rounded-3xl p-6 lg:p-8 border border-slate-100 shadow-2xs max-w-xl space-y-4">
-              <h2 className="text-xl font-extrabold text-slate-900">Профиль клиента</h2>
+              <h2 className="text-xl font-extrabold text-slate-900">
+                Профиль клиента
+              </h2>
+
               <div className="space-y-3 text-sm">
                 <p><strong>ФИО:</strong> {user?.fullName}</p>
                 <p><strong>Email:</strong> {user?.email}</p>
                 <p><strong>Компания:</strong> {user?.company?.name || 'Astana Trade'}</p>
-                <p><strong>Роль в системе:</strong> Клиент (Доступ ограничен собственной компанией)</p>
+                <p>
+                  <strong>Роль в системе:</strong> Клиент (Доступ ограничен собственной компанией)
+                </p>
               </div>
+
               <div className="pt-4 border-t border-slate-100">
                 <p className="text-xs text-slate-400">
                   Политика безопасности ALIAS DESK: Все данные изолированы на уровне базы данных PostgreSQL.
@@ -280,6 +341,7 @@ function MainApp() {
               </div>
             </div>
           )}
+
         </main>
       </div>
 

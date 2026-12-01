@@ -1,3 +1,4 @@
+
 import { User, Role } from '../types/auth.types.js';
 import { TicketItem, TicketMessage } from '../types/ticket.types.js';
 import { CompanyItem } from '../types/company.types.js';
@@ -131,6 +132,20 @@ export const api = {
     const data = await res.json();
     if (!res.ok) throw new Error(data.message || 'Ошибка создания заявки');
     return data.data;
+  },
+
+  // Delete ticket
+  async deleteTicket(ticketId: string): Promise<void> {
+    const res = await fetch(`${API_BASE}/tickets/${encodeURIComponent(ticketId)}`, {
+      method: 'DELETE',
+      headers: getAuthHeader(),
+    });
+
+    const data = await res.json().catch(() => ({}));
+
+    if (!res.ok) {
+      throw new Error(data.message || 'Ошибка удаления заявки');
+    }
   },
 
   async updateTicketStatus(ticketId: string, status: string, resolutionSummary?: string): Promise<TicketItem> {

@@ -1,14 +1,20 @@
+
 import React from 'react';
 import { TicketItem } from '../../types/ticket.types.js';
 import { useI18n } from '../../i18n/index.js';
-import { MessageSquare, Paperclip, User } from 'lucide-react';
+import { MessageSquare, Paperclip, Trash2 } from 'lucide-react';
 
 interface TicketTableProps {
   tickets: TicketItem[];
   onSelectTicket: (ticket: TicketItem) => void;
+  onDeleteTicket?: (ticket: TicketItem) => void;
 }
 
-export const TicketTable: React.FC<TicketTableProps> = ({ tickets, onSelectTicket }) => {
+export const TicketTable: React.FC<TicketTableProps> = ({
+  tickets,
+  onSelectTicket,
+  onDeleteTicket,
+}) => {
   const { t } = useI18n();
 
   const getPriorityBadge = (priority: string) => {
@@ -42,7 +48,9 @@ export const TicketTable: React.FC<TicketTableProps> = ({ tickets, onSelectTicke
     return (
       <div className="py-16 text-center text-slate-400">
         <p className="font-semibold text-sm">{t.dashboard.noData}</p>
-        <p className="text-xs text-slate-400 mt-1">Попробуйте изменить параметры поиска или фильтров</p>
+        <p className="text-xs text-slate-400 mt-1">
+          Попробуйте изменить параметры поиска или фильтров
+        </p>
       </div>
     );
   }
@@ -59,8 +67,10 @@ export const TicketTable: React.FC<TicketTableProps> = ({ tickets, onSelectTicke
             <th className="px-6 py-4">Приоритет</th>
             <th className="px-6 py-4">Статус</th>
             <th className="px-6 py-4">Исполнитель</th>
+            <th className="px-6 py-4 text-right">Действия</th>
           </tr>
         </thead>
+
         <tbody className="divide-y divide-slate-100">
           {tickets.map((tItem) => (
             <tr
@@ -68,58 +78,60 @@ export const TicketTable: React.FC<TicketTableProps> = ({ tickets, onSelectTicke
               onClick={() => onSelectTicket(tItem)}
               className="hover:bg-indigo-50/40 cursor-pointer transition select-none group"
             >
-              {/* ID */}
               <td className="px-6 py-4 font-bold text-indigo-600 whitespace-nowrap">
                 {tItem.id}
               </td>
 
-              {/* Title & snippet */}
               <td className="px-6 py-4 max-w-md">
                 <div className="flex items-center gap-2">
                   <span className="font-semibold text-slate-800 group-hover:text-indigo-600 transition truncate">
                     {tItem.title}
                   </span>
+
                   {(tItem._count?.messages || 0) > 0 && (
                     <span className="flex items-center text-[10px] text-slate-400 gap-0.5 shrink-0">
-                      <MessageSquare size={12} /> {tItem._count?.messages}
+                      <MessageSquare size={12} />
+                      {tItem._count?.messages}
                     </span>
                   )}
+
                   {(tItem._count?.attachments || 0) > 0 && (
                     <span className="flex items-center text-[10px] text-slate-400 gap-0.5 shrink-0">
-                      <Paperclip size={12} /> {tItem._count?.attachments}
+                      <Paperclip size={12} />
+                      {tItem._count?.attachments}
                     </span>
                   )}
                 </div>
+
                 <p className="text-xs text-slate-400 truncate mt-0.5">
                   {tItem.description}
                 </p>
               </td>
 
-              {/* Company */}
               <td className="px-6 py-4 font-medium text-slate-600 whitespace-nowrap">
                 {tItem.company?.name}
               </td>
 
-              {/* Category */}
               <td className="px-6 py-4 text-xs text-slate-500 whitespace-nowrap">
                 {t.categories[tItem.category] || tItem.category}
               </td>
 
-              {/* Priority */}
               <td className="px-6 py-4 whitespace-nowrap">
-                <span className={`px-2.5 py-1 rounded-lg text-xs font-semibold border ${getPriorityBadge(tItem.priority)}`}>
+                <span
+                  className={`px-2.5 py-1 rounded-lg text-xs font-semibold border ${getPriorityBadge(tItem.priority)}`}
+                >
                   {t.priorities[tItem.priority]}
                 </span>
               </td>
 
-              {/* Status */}
               <td className="px-6 py-4 whitespace-nowrap">
-                <span className={`px-2.5 py-1 rounded-lg text-xs font-semibold border ${getStatusBadge(tItem.status)}`}>
+                <span
+                  className={`px-2.5 py-1 rounded-lg text-xs font-semibold border ${getStatusBadge(tItem.status)}`}
+                >
                   {t.statuses[tItem.status]}
                 </span>
               </td>
 
-              {/* Assigned Developer */}
               <td className="px-6 py-4 text-xs text-slate-600 whitespace-nowrap">
                 {tItem.assignedDeveloper ? (
                   <span className="flex items-center gap-1.5 font-medium text-slate-700">
@@ -130,6 +142,23 @@ export const TicketTable: React.FC<TicketTableProps> = ({ tickets, onSelectTicke
                   </span>
                 ) : (
                   <span className="text-slate-400 italic">Не назначен</span>
+                )}
+              </td>
+
+              <td className="px-6 py-4 text-right">
+                {onDeleteTicket && (
+                  <button
+                    type="button"
+                    onClick={(event) => {
+                      event.stopPropagation();
+                      onDeleteTicket(tItem);
+                    }}
+                    className="inline-flex items-center justify-center p-2 rounded-lg text-slate-400 hover:text-rose-600 hover:bg-rose-50 transition"
+                    title="Удалить заявку"
+                    aria-label={`Удалить заявку ${tItem.id}`}
+                  >
+                    <Trash2 size={17} />
+                  </button>
                 )}
               </td>
             </tr>

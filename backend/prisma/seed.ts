@@ -82,7 +82,13 @@ async function main() {
   console.log('✅ Created 5 Companies');
 
   // 2. Create Users for all 4 roles
-  const defaultPasswordHash = await bcrypt.hash('Alias2026!', 10);
+  const seedDefaultPassword = process.env.SEED_DEFAULT_PASSWORD?.trim();
+
+  if (!seedDefaultPassword) {
+    throw new Error('SEED_DEFAULT_PASSWORD is required for seeding.');
+  }
+
+  const defaultPasswordHash = await bcrypt.hash(seedDefaultPassword, 10);
 
   // OWNER
   const owner = await prisma.user.create({
@@ -147,11 +153,15 @@ async function main() {
   console.log('✅ Created Users for OWNER, ADMIN, DEVELOPER, and CLIENT');
 
   // 3. Create One-Time Password Invitation for Client 1
-  // Plain code: ALS-784920
-  const activePlainCode = 'ALS-784920';
-  const activeCodeHash = await bcrypt.hash(activePlainCode, 10);
+const activePlainCode = process.env.SEED_CLIENT_OTP?.trim();
 
-  await prisma.invitation.create({
+if (!activePlainCode) {
+  throw new Error('SEED_CLIENT_OTP is required for seeding.');
+}
+
+const activeCodeHash = await bcrypt.hash(activePlainCode, 10); 
+
+ await prisma.invitation.create({
     data: {
       userId: client1.id,
       companyId: astanaTrade.id,
