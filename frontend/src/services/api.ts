@@ -3,7 +3,7 @@ import { User, Role } from '../types/auth.types.js';
 import { TicketItem, TicketMessage } from '../types/ticket.types.js';
 import { CompanyItem } from '../types/company.types.js';
 
-const API_BASE = '/api';
+const API_BASE = `${(import.meta.env.VITE_API_URL || '').replace(/\/$/, '')}/api`;
 
 function getAuthHeader(): Record<string, string> {
   const token = localStorage.getItem('alias_desk_token');
