@@ -1,9 +1,10 @@
+
 import React, { useState } from 'react';
 import {
-  Bell, Globe, Plus, CheckCircle2, AlertCircle, Info, X
+  Bell, Globe, Plus, CheckCircle2, AlertCircle, Info
 } from 'lucide-react';
 import { useAuth } from '../../hooks/useAuth.js';
-import { useI18n, Language } from '../../i18n/index.js';
+import { useI18n } from '../../i18n/index.js';
 
 interface DesktopHeaderProps {
   currentPageTitle: string;
@@ -20,7 +21,6 @@ export const DesktopHeader: React.FC<DesktopHeaderProps> = ({
   const { language, setLanguage, t } = useI18n();
   const [showNotifications, setShowNotifications] = useState(false);
 
-  // Mock in-app notifications
   const [notifications, setNotifications] = useState([
     {
       id: 'n-1',
@@ -68,7 +68,7 @@ export const DesktopHeader: React.FC<DesktopHeaderProps> = ({
 
       {/* Right Controls */}
       <div className="flex items-center gap-4">
-        {/* Optional Action Button */}
+        {/* Create Ticket Button */}
         {showCreateButton && onOpenNewTicket && (
           <button
             onClick={onOpenNewTicket}
@@ -78,9 +78,10 @@ export const DesktopHeader: React.FC<DesktopHeaderProps> = ({
           </button>
         )}
 
-        {/* Bilingual Language Switcher */}
+        {/* Language Switcher: RU / EN */}
         <div className="flex items-center bg-slate-50 border border-slate-200/80 rounded-xl p-1 text-xs font-semibold">
           <Globe size={14} className="text-slate-400 ml-1.5 mr-1" />
+
           <button
             onClick={() => setLanguage('ru')}
             className={`px-2 py-1 rounded-lg transition ${
@@ -91,15 +92,16 @@ export const DesktopHeader: React.FC<DesktopHeaderProps> = ({
           >
             RU
           </button>
+
           <button
-            onClick={() => setLanguage('kk')}
+            onClick={() => setLanguage('en')}
             className={`px-2 py-1 rounded-lg transition ${
-              language === 'kk'
+              language === 'en'
                 ? 'bg-white text-indigo-600 shadow-2xs'
                 : 'text-slate-500 hover:text-slate-900'
             }`}
           >
-            ҚАЗ
+            EN
           </button>
         </div>
 
@@ -110,6 +112,7 @@ export const DesktopHeader: React.FC<DesktopHeaderProps> = ({
             className="w-10 h-10 rounded-xl border border-slate-200/80 hover:bg-slate-50 flex items-center justify-center text-slate-600 relative transition"
           >
             <Bell size={18} />
+
             {unreadCount > 0 && (
               <span className="absolute -top-1 -right-1 w-5 h-5 bg-rose-500 text-white text-[10px] font-bold rounded-full flex items-center justify-center border-2 border-white animate-pulse">
                 {unreadCount}
@@ -121,7 +124,10 @@ export const DesktopHeader: React.FC<DesktopHeaderProps> = ({
           {showNotifications && (
             <div className="absolute right-0 mt-3 w-80 bg-white border border-slate-100 rounded-2xl shadow-xl p-4 z-50">
               <div className="flex items-center justify-between pb-3 border-b border-slate-100">
-                <p className="font-bold text-sm text-slate-800">Уведомления</p>
+                <p className="font-bold text-sm text-slate-800">
+                  Уведомления
+                </p>
+
                 {unreadCount > 0 && (
                   <button
                     onClick={markAllRead}
@@ -131,17 +137,38 @@ export const DesktopHeader: React.FC<DesktopHeaderProps> = ({
                   </button>
                 )}
               </div>
+
               <div className="divide-y divide-slate-50 max-h-72 overflow-y-auto">
                 {notifications.map(n => (
-                  <div key={n.id} className={`py-3 ${!n.read ? 'bg-indigo-50/30' : ''}`}>
+                  <div
+                    key={n.id}
+                    className={`py-3 ${!n.read ? 'bg-indigo-50/30' : ''}`}
+                  >
                     <div className="flex items-start gap-2.5">
-                      {n.type === 'info' && <Info size={16} className="text-blue-500 mt-0.5" />}
-                      {n.type === 'success' && <CheckCircle2 size={16} className="text-emerald-500 mt-0.5" />}
-                      {n.type === 'alert' && <AlertCircle size={16} className="text-amber-500 mt-0.5" />}
+                      {n.type === 'info' && (
+                        <Info size={16} className="text-blue-500 mt-0.5" />
+                      )}
+
+                      {n.type === 'success' && (
+                        <CheckCircle2 size={16} className="text-emerald-500 mt-0.5" />
+                      )}
+
+                      {n.type === 'alert' && (
+                        <AlertCircle size={16} className="text-amber-500 mt-0.5" />
+                      )}
+
                       <div className="flex-1">
-                        <p className="text-xs font-semibold text-slate-800">{n.title}</p>
-                        <p className="text-[11px] text-slate-500 mt-0.5">{n.desc}</p>
-                        <p className="text-[10px] text-slate-400 mt-1">{n.time}</p>
+                        <p className="text-xs font-semibold text-slate-800">
+                          {n.title}
+                        </p>
+
+                        <p className="text-[11px] text-slate-500 mt-0.5">
+                          {n.desc}
+                        </p>
+
+                        <p className="text-[10px] text-slate-400 mt-1">
+                          {n.time}
+                        </p>
                       </div>
                     </div>
                   </div>
@@ -156,10 +183,12 @@ export const DesktopHeader: React.FC<DesktopHeaderProps> = ({
           <div className="w-10 h-10 rounded-2xl bg-indigo-50 border border-indigo-100 text-indigo-700 flex items-center justify-center font-bold text-sm">
             {user?.fullName?.[0] || 'A'}
           </div>
+
           <div className="text-left">
             <p className="text-xs font-bold text-slate-800 leading-tight">
               {user?.fullName || 'Пользователь'}
             </p>
+
             <p className="text-[11px] text-slate-400 font-medium">
               {t.roles[role]}
             </p>

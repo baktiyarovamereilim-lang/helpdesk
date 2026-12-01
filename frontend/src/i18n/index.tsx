@@ -1,18 +1,20 @@
 import React, { createContext, useContext, useState, useEffect } from 'react';
 import { ru } from './ru.js';
-import { kk } from './kk.js';
+import { en } from './en.js';
 
-export type Language = 'ru' | 'kk';
+export type Language = 'ru' | 'en';
+
+type Translation = typeof ru | typeof en;
 
 interface I18nContextType {
   language: Language;
   setLanguage: (lang: Language) => void;
-  t: typeof ru;
+  t: Translation;
 }
 
-const translations: Record<Language, typeof ru> = {
+const translations: Record<Language, Translation> = {
   ru,
-  kk,
+  en,
 };
 
 const I18nContext = createContext<I18nContextType>({
@@ -23,7 +25,9 @@ const I18nContext = createContext<I18nContextType>({
 
 export const I18nProvider: React.FC<{ children: React.ReactNode }> = ({ children }) => {
   const [language, setLanguageState] = useState<Language>(() => {
-    return (localStorage.getItem('alias_desk_lang') as Language) || 'ru';
+    const savedLanguage = localStorage.getItem('alias_desk_lang');
+
+    return savedLanguage === 'en' ? 'en' : 'ru';
   });
 
   const setLanguage = (lang: Language) => {
@@ -36,7 +40,13 @@ export const I18nProvider: React.FC<{ children: React.ReactNode }> = ({ children
   }, [language]);
 
   return (
-    <I18nContext.Provider value={{ language, setLanguage, t: translations[language] }}>
+    <I18nContext.Provider
+      value={{
+        language,
+        setLanguage,
+        t: translations[language],
+      }}
+    >
       {children}
     </I18nContext.Provider>
   );

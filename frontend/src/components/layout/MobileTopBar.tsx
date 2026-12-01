@@ -1,5 +1,6 @@
+
 import React, { useState } from 'react';
-import { Headphones, Globe, Bell, Shield, LogOut } from 'lucide-react';
+import { Headphones, Globe, Shield, LogOut } from 'lucide-react';
 import { useAuth } from '../../hooks/useAuth.js';
 import { useI18n } from '../../i18n/index.js';
 import { Role } from '../../types/auth.types.js';
@@ -21,27 +22,51 @@ export const MobileTopBar: React.FC<MobileTopBarProps> = ({ title }) => {
           <div className="w-8 h-8 rounded-xl bg-indigo-600 text-white flex items-center justify-center shadow-sm">
             <Headphones size={18} />
           </div>
+
           <div>
             <div className="flex items-center gap-1">
-              <span className="font-extrabold text-sm text-slate-900 tracking-tight">ALIAS</span>
-              <span className="font-extrabold text-sm text-indigo-600 tracking-tight">DESK</span>
+              <span className="font-extrabold text-sm text-slate-900 tracking-tight">
+                ALIAS
+              </span>
+              <span className="font-extrabold text-sm text-indigo-600 tracking-tight">
+                DESK
+              </span>
             </div>
+
             <p className="text-[9px] font-semibold text-slate-400 -mt-0.5">
               {user?.company?.name || 'Alias-Soft'}
             </p>
           </div>
         </div>
 
-        {/* Right actions: Lang & Role & Profile */}
+        {/* Right actions: Language, Role and Logout */}
         <div className="flex items-center gap-2">
-          {/* Lang toggle */}
-          <button
-            onClick={() => setLanguage(language === 'ru' ? 'kk' : 'ru')}
-            className="px-2 py-1 bg-slate-100 hover:bg-slate-200 text-slate-700 text-xs font-bold rounded-lg flex items-center gap-1 transition"
-          >
-            <Globe size={12} />
-            <span>{language === 'ru' ? 'RU' : 'ҚАЗ'}</span>
-          </button>
+          {/* Language Switcher: RU / EN */}
+          <div className="flex items-center gap-1 px-1.5 py-1 bg-slate-100 rounded-lg">
+            <Globe size={12} className="text-slate-500" />
+
+            <button
+              onClick={() => setLanguage('ru')}
+              className={`px-1.5 py-0.5 text-xs font-bold rounded-md transition ${
+                language === 'ru'
+                  ? 'bg-white text-indigo-600 shadow-sm'
+                  : 'text-slate-500 hover:text-slate-900'
+              }`}
+            >
+              RU
+            </button>
+
+            <button
+              onClick={() => setLanguage('en')}
+              className={`px-1.5 py-0.5 text-xs font-bold rounded-md transition ${
+                language === 'en'
+                  ? 'bg-white text-indigo-600 shadow-sm'
+                  : 'text-slate-500 hover:text-slate-900'
+              }`}
+            >
+              EN
+            </button>
+          </div>
 
           {/* Role badge button */}
           <button
@@ -52,7 +77,7 @@ export const MobileTopBar: React.FC<MobileTopBarProps> = ({ title }) => {
             <span>{t.roles[role]}</span>
           </button>
 
-          {/* Avatar / Logout */}
+          {/* Logout */}
           <button
             onClick={logout}
             className="w-8 h-8 rounded-lg bg-slate-100 text-slate-600 flex items-center justify-center"
@@ -63,10 +88,13 @@ export const MobileTopBar: React.FC<MobileTopBarProps> = ({ title }) => {
         </div>
       </div>
 
-      {/* Role Switcher Drawer (Mobile) */}
+      {/* Role Switcher Drawer */}
       {showRoleDrawer && (
         <div className="mt-3 p-3 bg-slate-50 border border-slate-200/80 rounded-xl space-y-2">
-          <p className="text-xs font-bold text-slate-700">Переключить роль для тестирования:</p>
+          <p className="text-xs font-bold text-slate-700">
+            Переключить роль для тестирования:
+          </p>
+
           <div className="grid grid-cols-2 gap-2">
             {(['OWNER', 'ADMIN', 'DEVELOPER', 'CLIENT'] as Role[]).map((r) => (
               <button
